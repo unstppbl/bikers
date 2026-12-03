@@ -30,7 +30,7 @@ export function BrowsePage() {
         <h1>{t('rides')}</h1>
         <p>{t('ridesFeedText')}</p>
       </header>
-      <div className="browse-actions"><CreateRideLink /><PollForTimeLink /></div>
+      <div className="browse-actions"><CreateRideLink /></div>
     </div>
     <RidesPillarSwitch current="discover" />
     <RideList view="discover" />

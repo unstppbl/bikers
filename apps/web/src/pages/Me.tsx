@@ -56,8 +56,8 @@ export function MePage() {
   </ul></section>
   if (!user) return <div className="page-content me-page">
     <div className="page-heading"><h1>{t('meGuestTitle')}</h1><p>{t('meGuestText')}</p></div>
-    <Link className="button button-primary me-sign-in" to="/login?next=%2Fme">{t('signIn')}</Link>
-    {explore}
+    <Link className="button button-primary me-sign-in" to="/login?next=%2Fme">{t('meSignInTelegram')}</Link>
+    <ul className="hub-list"><HubLink to="/install" icon={<Download size={20} />} label={t('installApp')} /></ul>
   </div>
   const primaryBike = garage.data?.bikes?.[0]
   return <div className="page-content me-page">

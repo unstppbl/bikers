@@ -60,12 +60,22 @@ describe('automatic references and attribution', () => {
     const photo = await screen.findByRole('img', { name: 'Reference image of Honda CB500X, 2019' })
     expect(photo).toHaveAttribute('src', image.url)
     expect(photo).toHaveAttribute('width', '1200')
+    // Cards keep the credit to one line: author and licence.
+    expect(screen.getByText('Reference photo: Reference Photographer')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: image.license })).toHaveAttribute('href', image.license_url)
+    expect(screen.queryByRole('link', { name: 'Source' })).not.toBeInTheDocument()
+    expect(fetch.mock.calls[0][0]).toBe('/api/v1/bike-models?query=Honda%20CB500X')
+    expect(client.getQueryCache().find({ queryKey: ['bike-model-reference', 'Honda', 'CB500X'] })?.meta?.private).toBe(false)
+  })
+
+  it('gives the full credit with author, source and licence outside cards', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([model])))
+    renderReference(identity, true)
+    await screen.findByRole('img', { name: 'Reference image of Honda CB500X, 2019' })
     expect(screen.getByText('Model reference · 2019')).toBeInTheDocument()
     expect(screen.getByText('Photo by Reference Photographer')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Source' })).toHaveAttribute('href', image.source_url)
     expect(screen.getByRole('link', { name: image.license })).toHaveAttribute('href', image.license_url)
-    expect(fetch.mock.calls[0][0]).toBe('/api/v1/bike-models?query=Honda%20CB500X')
-    expect(client.getQueryCache().find({ queryKey: ['bike-model-reference', 'Honda', 'CB500X'] })?.meta?.private).toBe(false)
   })
 
   it('does not look up freeform identities or invalid years', () => {
@@ -99,7 +109,7 @@ describe('automatic references and attribution', () => {
     fireEvent.error(await screen.findByRole('img'))
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
     expect(view.container.querySelector('.model-reference-frame')).not.toBeInTheDocument()
-    expect(screen.queryByText('Photo by Reference Photographer')).not.toBeInTheDocument()
+    expect(screen.queryByText('Reference photo: Reference Photographer')).not.toBeInTheDocument()
     view.change({ ...identity, year: 2020 })
     view.change(identity)
     await screen.findByRole('img')
@@ -120,7 +130,7 @@ describe('automatic references and attribution', () => {
   it.each([['ru', 'Изображение модели · 2019', 'Источник'], ['kk', 'Модельдің анықтамалық суреті · 2019', 'Дереккөз']])('localizes the reference caption in %s', async (locale, label, source) => {
     localStorage.setItem('bikerskz.locale', locale)
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response([model])))
-    renderReference()
+    renderReference(identity, true)
     await waitFor(() => expect(screen.getByText(label)).toBeInTheDocument())
     expect(screen.getByRole('link', { name: source })).toHaveAttribute('href', image.source_url)
   })

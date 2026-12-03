@@ -7,7 +7,7 @@ import { request } from '../api'
 import { useI18n } from '../i18n'
 import { useSession } from '../session'
 import { byteLength, categoryLabels, placeCategories, placesQuery, readPlaceFilters, validBounds } from '../places'
-import { ErrorNotice, Loading } from '../ui'
+import { ErrorNotice, Loading, useAutoApply } from '../ui'
 import { CitySelector, useCityOptions } from '../components/CitySelector'
 import { MapDiscoverySwitch } from '../components/maps/MapDiscoverySwitch'
 import { cityCenter } from '../cities'
@@ -53,7 +53,7 @@ export function PlacesPage() {
     previousSelection.current = selectedId
   }, [selectedId, hasSelected, view])
   function clearSelection() { const next = new URLSearchParams(params); next.delete('place'); setParams(next, { replace: true, state: location.state }) }
-  function change(next: URLSearchParams) { next.delete('after'); next.delete('place'); setParams(next) }
+  function change(next: URLSearchParams, replace = false) { next.delete('after'); next.delete('place'); setParams(next, { replace }) }
   function select(id: string) { const next = new URLSearchParams(params); next.set('place', id); setParams(next, { replace: true, state: location.state }) }
   function goToCursor(nextCursors: string[]) {
     const next = new URLSearchParams(params), cursor = nextCursors.at(-1) ?? ''
@@ -98,24 +98,26 @@ export function PlacesPage() {
   </div>
 }
 
-function PlaceFilters({ params, apply, suggestions }: { params: URLSearchParams; apply: (params: URLSearchParams) => void; suggestions: boolean }) {
+function PlaceFilters({ params, apply, suggestions }: { params: URLSearchParams; apply: (params: URLSearchParams, replace?: boolean) => void; suggestions: boolean }) {
   const { t } = useI18n(), f = readPlaceFilters(params)
   const [q, setQ] = useState(f.q), [city, setCity] = useState(f.city), [category, setCategory] = useState(f.category), [invalid, setInvalid] = useState(false)
   // Phones (the tab bar layout) open on the map; wider screens have room for the filters.
   const [expanded, setExpanded] = useState(() => !window.matchMedia?.('(max-width: 900px)').matches)
   // Drafts follow the URL (apply, clear, history) without remounting the form, so focus and the panel stay put.
   const filtersKey = JSON.stringify([f.q, f.city, f.category]), [shownKey, setShownKey] = useState(filtersKey)
-  if (shownKey !== filtersKey) { setShownKey(filtersKey); setQ(f.q); setCity(f.city); setCategory(f.category); setInvalid(false) }
+  if (shownKey !== filtersKey) { setShownKey(filtersKey); if (q.trim() !== f.q) setQ(f.q); setCity(f.city); setCategory(f.category); setInvalid(false) }
+  // Typing in the search filters the places after a pause, like every other list; city and category apply with the form.
+  useAutoApply({ q }, { q: f.q }, (values, replace) => { const next = new URLSearchParams(params); if (values.q) next.set('q', values.q); else next.delete('q'); apply(next, replace) }, byteLength(q) <= 160)
   const panelId = useId()
   const activeCount = Number(!!f.city) + Number(!!f.category)
   function submit(event: FormEvent) { event.preventDefault(); if (byteLength(q) > 160 || byteLength(city) > 160) { setInvalid(true); setExpanded(true); return }; const next = new URLSearchParams(params); if (city.trim() !== f.city) ['west', 'south', 'east', 'north'].forEach((key) => next.delete(key)); for (const [key, value] of Object.entries({ q: q.trim(), city: city.trim(), category })) { if (value) next.set(key, value); else next.delete(key) }; apply(next) }
   // The form checks lengths itself and opens the panel to show a problem; native validation would block that silently.
   return <form className="places-filters" onSubmit={submit} noValidate>
-    <div className="places-search-row"><label className="places-search"><MagnifyingGlassIcon size={18} /><span className="sr-only">{t('placesSearch')}</span><input type="search" value={q} onChange={(event) => setQ(event.target.value)} maxLength={160} placeholder={t('placesSearch')} /></label><button className="button button-primary" type="submit">{t('placesSearchAction')}</button><button type="button" className="button button-outline places-filter-toggle" aria-label={t('placesFilters') + (activeCount ? ` (${activeCount})` : '')} aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded((value) => !value)}><SlidersHorizontalIcon size={18} />{t('placesFilters')}{activeCount > 0 && <span className="places-filter-count">{activeCount}</span>}</button></div>
+    <div className="places-search-row"><label className="places-search"><MagnifyingGlassIcon size={18} /><span className="sr-only">{t('placesSearch')}</span><input type="search" value={q} onChange={(event) => setQ(event.target.value)} maxLength={160} placeholder={t('placesSearch')} /></label><button className="button button-primary places-search-submit" type="submit">{t('placesSearchAction')}</button><button type="button" className="button button-outline places-filter-toggle" aria-label={t('placesFilters') + (activeCount ? ` (${activeCount})` : '')} aria-expanded={expanded} aria-controls={panelId} onClick={() => setExpanded((value) => !value)}><SlidersHorizontalIcon size={18} />{t('placesFilters')}{activeCount > 0 && <span className="places-filter-count">{activeCount}</span>}</button></div>
     <div id={panelId} className="places-filter-panel" hidden={!expanded}>
       <CitySelector label={t('placesCity')} value={city} onChange={setCity} hint="" />
       <div className="places-categories" role="group" aria-label={t('placesCategory')}><button type="button" aria-pressed={!category} className={'place-category-filter ' + (!category ? 'active' : '')} onClick={() => setCategory('')}>{t('placesAll')}</button>{placeCategories.map((value) => <button type="button" key={value} className={'place-category-filter ' + (value === category ? 'active' : '')} aria-pressed={value === category} onClick={() => setCategory(value)}><PlaceCategoryIcon category={value} size={16} />{t(categoryLabels[value])}</button>)}</div>
-      <div className="places-filter-actions"><button className="button button-primary" type="submit">{t('placesApply')}</button><button className="text-button" type="button" onClick={() => { setQ(''); setCity(''); setCategory(''); apply(new URLSearchParams()) }}>{t('placesClear')}</button>{suggestions && <Link className="text-button places-mobile-suggestions" to="/places/submissions">{t('placesMy')}</Link>}</div>
+      <div className="places-filter-actions"><button className="button button-primary" type="submit">{t('placesApply')}</button><button className="text-button" type="button" onClick={() => { setQ(''); setCity(''); setCategory(''); apply(new URLSearchParams()) }}>{t('placesClear')}</button>{suggestions && <Link className="text-button places-mobile-suggestions" to="/places/submissions">{t('placesMy')}</Link>}<Link className="text-button places-mobile-suggestions" to={suggestions ? '/places/new' : '/login?next=%2Fplaces%2Fnew'}><PlusIcon size={15} />{t('placesSuggest')}</Link></div>
     </div>{invalid && <ErrorNotice text={t('placesTextLimit')} />}
   </form>
 }

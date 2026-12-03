@@ -106,8 +106,8 @@ describe('garage and private maintenance', () => {
     mount('/garage')
     const photo = await screen.findByRole('img')
     const card = photo.closest('article')!
-    const source = within(card).getByRole('link', { name: 'Source' })
-    expect(source.parentElement?.closest('a')).toBeNull()
+    const licence = within(card).getByRole('link', { name: 'CC BY-SA 4.0' })
+    expect(licence.parentElement?.closest('a')).toBeNull()
     expect(within(card).getByRole('link', { name: /Honda.*CB500X/ })).toHaveAttribute('href', `/garage/${bike.id}`)
     expect(screen.getAllByRole('img')).toHaveLength(1)
     fireEvent.error(photo)

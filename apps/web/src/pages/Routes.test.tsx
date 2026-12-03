@@ -71,7 +71,8 @@ describe('community routes', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Route city' }), { target: { value: 'Astana' } })
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Riding time' }), '7200')
     await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Surface' }), 'unpaved')
-    await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
+    // The list follows the filters after a short pause, with no Apply button.
+    expect(screen.queryByRole('button', { name: 'Apply filters' })).not.toBeInTheDocument()
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => url.includes('q=Gravel&city=Astana&surface=unpaved&max_duration_seconds=7200'))).toBe(true))
     expect(screen.getByTestId('location')).toHaveTextContent('q=Gravel&city=Astana&surface=unpaved&max_duration_seconds=7200')
     expect(fetch.mock.calls.every(([url]) => !/\/tracks\b|\/route-collections\b/.test(url))).toBe(true)
@@ -96,7 +97,8 @@ describe('community routes', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/routes\?city=Custom\+village$/)
     expect(switcher().getByRole('link', { name: 'Routes' })).toHaveAttribute('aria-current', 'page')
     fireEvent.change(city, { target: { value: 'Nur-Sultan' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
+    // The alias resolves to its catalogue city, which applies after a short pause.
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('city=Astana'))
     await userEvent.click(switcher().getByRole('link', { name: 'Places' }))
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/places\?city=Astana$/)
     await screen.findByRole('navigation', { name: 'Explore the map' })

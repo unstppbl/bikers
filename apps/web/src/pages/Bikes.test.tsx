@@ -84,7 +84,6 @@ describe('public motorcycle catalogue', () => {
     // The placeholder is the only visible label, so the accessible name says the same.
     expect(screen.getByRole('searchbox', { name: 'Search by make or model' })).toHaveAttribute('placeholder', 'Search by make or model')
     fireEvent.change(screen.getByLabelText('Search by make or model'), { target: { value: '  Yamaha MT  ' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
     await screen.findByRole('heading', { name: 'Yamaha MT' })
     expect(Object.fromEntries(parsed(fetch.mock.calls.filter(([url]) => isList(url)).at(-1)![0]).searchParams)).toEqual({ q: 'Yamaha MT' })
     await userEvent.click(screen.getByRole('button', { name: 'History back' }))
@@ -170,7 +169,7 @@ describe('public motorcycle catalogue', () => {
       throw new Error(`Unexpected request ${url}`)
     }))
     mount('/bikes', true)
-    const communityTab = await screen.findByRole('link', { name: 'Riders’ bikes' })
+    const communityTab = await screen.findByRole('link', { name: 'Motorcycles' })
     expect(communityTab).toHaveAttribute('aria-current', 'page')
     await userEvent.click(await screen.findByRole('link', { name: 'View motorcycle' }))
     const back = await screen.findByRole('link', { name: 'Back to motorcycles' })

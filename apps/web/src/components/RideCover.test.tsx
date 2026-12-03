@@ -85,7 +85,7 @@ describe('ride cover projection', () => {
 })
 
 describe('ride cover on the ride page', () => {
-  it('shows the cover in the hero with alt text, then the city photo when the cover fails, then the city art', async () => {
+  it('shows the cover in the hero with alt text, then the city photo when the cover fails, then no picture', async () => {
     const state: State = { user: null, ride: { ...summary, cover: oldCover }, metadata: { image: oldCover } }
     vi.stubGlobal('fetch', vi.fn(async (url: string) => base(url, state)))
     mount(`/rides/${rideId}`)
@@ -104,7 +104,9 @@ describe('ride cover on the ride page', () => {
     expect(photo).toHaveAttribute('src', almatyPhoto.url)
     fireEvent.error(photo)
     expect(hero.querySelector('img')).toBeNull()
-    expect(hero.querySelector('.city-art')).toHaveTextContent('Almaty')
+    // Without a picture the hero has no placeholder art; the city is named once, in the details.
+    expect(hero.querySelector('.city-art')).toBeNull()
+    expect(within(hero.querySelector<HTMLElement>('.detail-meta')!).getByText('Almaty')).toBeInTheDocument()
   })
 
   it('describes a city photo as a photo of the city, and offers no cover report for it', async () => {
@@ -159,13 +161,14 @@ describe('ride cover on the ride page', () => {
     expect(hero.querySelector('img')).toHaveAttribute('src', almatyPhoto.url)
   })
 
-  it('shows the city name for a custom city without a cover', async () => {
+  it('names a custom city without a cover once, with no placeholder art', async () => {
     const state: State = { user: null, ride: { ...summary, city: customCity }, metadata: { image: null } }
     vi.stubGlobal('fetch', vi.fn(async (url: string) => base(url, state)))
     mount(`/rides/${rideId}`)
     const hero = (await screen.findByRole('heading', { name: `A ride in ${customCity}`, level: 1 })).closest('section')!
     expect(hero.querySelector('img')).toBeNull()
-    expect(hero.querySelector('.city-art')).toHaveTextContent(customCity)
+    expect(hero.querySelector('.city-art')).toBeNull()
+    expect(within(hero.querySelector<HTMLElement>('.detail-meta')!).getByText(customCity)).toBeInTheDocument()
   })
 
   it('lets riders who are not the organizer report the cover', async () => {

@@ -8,7 +8,7 @@ import { ApiError, mutation, publicRide, request, safeExternalUrl } from '../api
 import { useI18n } from '../i18n'
 import { cityLabel } from '../cities'
 import { useCityOptions } from '../components/CitySelector'
-import { CityArt, DatePlate, goingLabel } from '../components/RideVisual'
+import { DatePlate, goingLabel } from '../components/RideVisual'
 import { RideCoverReport, RideImage } from '../components/RideCover'
 import { useSession, useSessionGuard } from '../session'
 import { ErrorNotice, Loading, PrivacyNote, dateParts, formatRideDateTime, useConfirmation, useOnline } from '../ui'
@@ -147,7 +147,6 @@ export function RideDetailPage() {
     {rideQuery.isError && <ErrorNotice error={rideQuery.error} retry={() => void rideQuery.refetch()} />}
     <section className={`ride-hero${ride.status === 'cancelled' ? ' is-cancelled' : ''}${canAccess ? ' is-ride-room' : ''}`} aria-labelledby="ride-title">
       <RideImage ride={ride} className="ride-hero-cover" described priority />
-      <CityArt city={city} />
       <div className="ride-hero-body">
         <div className="ride-hero-copy">
           <div className="ride-hero-status">

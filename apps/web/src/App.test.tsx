@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { CompassIcon, RoadHorizonIcon, UserCircleIcon, UsersThreeIcon } from '@phosphor-icons/react'
@@ -16,7 +16,8 @@ import { mergeMessages } from './pages/RideDetail'
 import { dateParts, formatRideDateTime, validNext } from './ui'
 import type { Message, User } from './types'
 
-vi.mock('virtual:pwa-register/react', () => ({ useRegisterSW: () => ({ needRefresh: [false, vi.fn()], updateServiceWorker: vi.fn() }) }))
+const serviceWorker = vi.hoisted(() => ({ needRefresh: false, update: vi.fn() }))
+vi.mock('virtual:pwa-register/react', () => ({ useRegisterSW: () => ({ needRefresh: [serviceWorker.needRefresh, vi.fn()], updateServiceWorker: serviceWorker.update }) }))
 
 const user: User = { id: 'test-rider', profile: { display_name: 'Test Rider', city: 'Almaty', languages: ['en'], interests: '', locale: 'en' }, onboarding_complete: true }
 const summary = { id: 'test-ride', city: 'Almaty', date: '2026-12-01', description: 'A gentle city ride', status: 'published' }
@@ -64,7 +65,7 @@ function mount(path = '/', historyControls = false) {
 }
 
 beforeEach(() => { TestSocket.sockets = []; vi.stubGlobal('WebSocket', TestSocket); setCsrfToken() })
-afterEach(() => { vi.unstubAllGlobals(); setCsrfToken() })
+afterEach(() => { vi.unstubAllGlobals(); setCsrfToken(); serviceWorker.needRefresh = false; serviceWorker.update.mockReset() })
 
 // Reads for a signed-in administrator browsing the shell and the Me page.
 function navigationReads(url: string) {
@@ -127,7 +128,12 @@ describe('application navigation', () => {
     expectLinks(tabs, [[rides, '/'], [explore, '/places'], [community, '/clubs'], [me, '/me']])
     expectCurrent(primary, rides)
     expectCurrent(tabs, rides)
-    const create = within(primary.closest('header')!).getByRole('link', { name: createName })
+    // Ride pages have their own create action, so the header leaves it out there and offers it elsewhere.
+    const header = primary.closest('header')!
+    expect(within(header).queryByRole('link', { name: createName })).not.toBeInTheDocument()
+    cleanup()
+    mount('/me')
+    const create = await within(screen.getByRole('banner')).findByRole('link', { name: createName })
     expect(create).toHaveAttribute('href', '/rides/new')
     expect(create).toHaveTextContent(createText)
     expect(createName.toLocaleLowerCase(locale)).toContain(createText.toLocaleLowerCase(locale))
@@ -297,6 +303,19 @@ describe('application navigation', () => {
   })
 })
 
+describe('app updates', () => {
+  it('applies a waiting version when the rider moves to another screen, not while they stay', async () => {
+    serviceWorker.needRefresh = true
+    vi.stubGlobal('fetch', vi.fn(navigationReads))
+    mount()
+    await screen.findByRole('heading', { level: 1, name: 'Rides' })
+    expect(screen.getByText('A new version is ready.')).toBeInTheDocument()
+    expect(serviceWorker.update).not.toHaveBeenCalled()
+    await userEvent.click(within(primaryNav('Main navigation')).getByRole('link', { name: 'Community' }))
+    await waitFor(() => expect(serviceWorker.update).toHaveBeenCalledWith(true))
+  })
+})
+
 describe('Me page', () => {
   function signOutReads(signOut: () => Response) {
     return vi.fn((url: string, options?: RequestInit) => url.endsWith('/session') && options?.method === 'DELETE' ? signOut() : navigationReads(url))
@@ -307,8 +326,12 @@ describe('Me page', () => {
     mount('/me')
     const main = screen.getByRole('main')
     await within(main).findByRole('heading', { level: 1, name: 'Your space' })
-    expect(within(main).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login?next=%2Fme')
-    expectLinks(within(main).getByRole('region', { name: 'Explore' }), [['Routes', '/routes'], ['Motorcycles', '/bikes'], ['Map', '/places'], ['Install the app', '/install']])
+    // One sign-in action: the page's own, with the top bar's link left out here.
+    expect(screen.getAllByRole('link', { name: /Sign in/ })).toHaveLength(1)
+    expect(within(main).getByRole('link', { name: 'Sign in with Telegram' })).toHaveAttribute('href', '/login?next=%2Fme')
+    // The tabs already lead to Explore and Community, so guests get only the install link here.
+    expect(within(main).queryByRole('region', { name: 'Explore' })).not.toBeInTheDocument()
+    expect(within(main).getByRole('link', { name: 'Install the app' })).toHaveAttribute('href', '/install')
     expect(within(main).queryByRole('link', { name: 'My rides' })).not.toBeInTheDocument()
     expect(within(main).queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument()
   })

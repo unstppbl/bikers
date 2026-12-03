@@ -10,7 +10,7 @@ import { ApiError, mutation, publicRide, request } from '../api'
 import { RideCard } from './RideList'
 import { useI18n } from '../i18n'
 import { useSession, useSessionGuard } from '../session'
-import { EmptyState, ErrorNotice, Field, Loading, Pagination, ShareLink, TextArea, initials, useConfirmation, useOnline } from '../ui'
+import { EmptyState, ErrorNotice, Field, Loading, Pagination, ShareLink, TextArea, initials, useConfirmation, useFilterDraft, useOnline } from '../ui'
 import type { Club, ClubMember, ClubSummary, Ride, RidePage } from '../types'
 import { Avatar } from '../components/Avatar'
 import { CommunityBadge, ReportButton, useReportAction } from '../components/Trust'
@@ -48,12 +48,12 @@ function ClubCollection({ personal }: { personal: boolean }) {
     else next.set('view', value)
     return { pathname: value === 'discover' ? '/clubs' : '/my-clubs', search: next.toString() }
   }
-  return <div className="page-content collection-page"><div className="collection-heading"><div className="page-heading"><span className="eyebrow">{t('clubsEyebrow')}</span><h1>{t(personal ? 'myClubs' : 'clubsTitle')}</h1><p>{t(personal ? 'myClubsText' : 'clubsText')}</p></div><Link className="button button-primary" to="/clubs/new"><Plus size={17} />{t('createClub')}</Link></div>
+  return <div className="page-content collection-page"><div className="collection-heading"><div className="page-heading"><span className="eyebrow">{t('clubsEyebrow')}</span><h1>{t(personal ? 'myClubs' : 'clubsTitle')}</h1><p>{t(personal ? 'myClubsText' : 'clubsText')}</p></div><Link className="button button-outline" to="/clubs/new"><Plus size={17} />{t('createClub')}</Link></div>
     <nav className="pillar-tabs" aria-label={t('communityHeading')}>
       <Link to="/clubs" aria-current="page">{t('communityClubsTab')}</Link>
       <Link to="/bikes">{t('communityBikesTab')}</Link>
     </nav>
-    <nav className="collection-tabs" aria-label={t('clubs')}><Link className={!personal ? 'active' : ''} aria-current={!personal ? 'page' : undefined} to={tab('discover')}>{t('allClubs')}</Link><Link className={personal ? 'active' : ''} aria-current={personal ? 'page' : undefined} to={tab('organizing')}>{t('myClubs')}</Link></nav>
+    {user && <nav className="collection-tabs" aria-label={t('clubs')}><Link className={!personal ? 'active' : ''} aria-current={!personal ? 'page' : undefined} to={tab('discover')}>{t('allClubs')}</Link><Link className={personal ? 'active' : ''} aria-current={personal ? 'page' : undefined} to={tab('organizing')}>{t('myClubs')}</Link></nav>}
     {personal && <nav className="collection-tabs ride-view-tabs" aria-label={t('myClubs')}>{personalClubViews.map((value) => <Link key={value} className={view === value ? 'active' : ''} aria-current={view === value ? 'page' : undefined} to={tab(value)}>{t(value)}</Link>)}</nav>}
     <ClubList view={view} />
   </div>
@@ -93,7 +93,7 @@ function ClubList({ view }: { view: ClubView }) {
   }
   const hasFilters = Object.values(filters).some(Boolean)
   return <section className="club-list-section" aria-label={t('clubs')}>
-    <ClubSearch key={JSON.stringify(filters)} filters={filters} />
+    <ClubSearch filters={filters} />
     <div className="section-header"><h2>{t(view === 'discover' ? 'allClubs' : view)}</h2>{query.data && <span className="count-pill">{t('clubsOnPage', { count: query.data.clubs.length })}</span>}</div>
     {query.isPending ? <Loading /> : query.isError ? <><ErrorNotice error={query.error} retry={() => void query.refetch()} />{cursor && <button type="button" className="text-button" onClick={() => goToCursor([''])}>{t('firstClubPage')}</button>}</> : !query.data.clubs.length ? <EmptyState title={t(hasFilters || cursor ? 'noResults' : 'clubsEmptyTitle')} text={t(hasFilters || cursor ? 'clubFiltersEmptyText' : view === 'discover' ? 'clubsEmptyText' : `${view}ClubsEmpty`)} action={<Link className="button button-outline" to={view === 'organizing' || view === 'discover' ? '/clubs/new' : '/clubs'}>{t(view === 'organizing' || view === 'discover' ? 'createClub' : 'allClubs')}<ArrowRight size={17} /></Link>} /> : <div className="club-grid">{query.data.clubs.map((club) => <ClubCard key={club.id} club={club} />)}</div>}
     {!query.isError && <Pagination page={page} hasNext={!!query.data?.next_cursor} busy={query.isFetching} previous={() => goToCursor(cursors.slice(0, -1))} next={() => { if (query.data?.next_cursor) goToCursor([...cursors, query.data.next_cursor]) }} />}
@@ -103,27 +103,27 @@ function ClubList({ view }: { view: ClubView }) {
 function ClubSearch({ filters }: { filters: ClubFilters }) {
   const { t } = useI18n()
   const [params, setParams] = useSearchParams()
-  const [draft, setDraft] = useState(filters)
-  function apply(values: ClubFilters) {
+  function apply(values: ClubFilters, replace = false) {
     const next = new URLSearchParams(params)
     next.delete('cursor')
     for (const [key, value] of Object.entries(values)) {
       if (value.trim()) next.set(key, value.trim())
       else next.delete(key)
     }
-    setParams(next)
+    setParams(next, { replace })
   }
+  const [draft, setDraft] = useFilterDraft(filters, apply)
   function submit(event: FormEvent) { event.preventDefault(); apply(draft) }
   return <form className="ride-filters club-filters" aria-label={t('clubFilters')} onSubmit={submit}>
     <div className="ride-filter-fields"><Field label={t('clubSearch')} type="search" value={draft.q} onChange={(event) => setDraft({ ...draft, q: event.target.value })} maxLength={200} placeholder={t('clubSearch')} /><CitySelector value={draft.city} onChange={(city) => setDraft({ ...draft, city })} label={t('city')} placeholder={t('city')} hint="" /></div>
-    <div className="ride-filter-actions"><button type="submit" className="button button-dark">{t('applyFilters')}</button><button type="button" className="text-button" onClick={() => { const empty = { q: '', city: '' }; setDraft(empty); apply(empty) }}>{t('clearFilters')}</button></div>
+    {(filters.q || filters.city) && <div className="ride-filter-actions"><button type="button" className="text-button" onClick={() => { const empty = { q: '', city: '' }; setDraft(empty); apply(empty) }}>{t('clearFilters')}</button></div>}
   </form>
 }
 
 function ClubCard({ club }: { club: ClubSummary }) {
   const { t, locale } = useI18n()
   const cities = useCityOptions()
-  return <Link className="surface club-card" to={`/clubs/${club.id}`}><div className="club-card-top"><ClubEmblem club={club} /><ArrowUpRight size={23} /></div><span className="city-label"><MapPin size={14} />{cityLabel(club.city, locale, cities.data?.cities ?? [])}</span><h2>{club.name}</h2><p>{club.description}</p><div className="club-card-bottom"><span><ShieldCheck size={14} />{t('clubApprovalNote')}</span>{club.status === 'closed' ? <span className="status-pill cancelled">{t('clubClosed')}</span> : club.can_manage ? <span className="status-pill">{t('clubOwner')}</span> : club.membership_state === 'approved' ? <span className="status-pill approved">{t('clubMember')}</span> : club.membership_state === 'requested' ? <span className="status-pill pending">{t('requested')}</span> : null}</div></Link>
+  return <Link className="surface club-card" to={`/clubs/${club.id}`}><div className="club-card-top"><ClubEmblem club={club} /><ArrowUpRight size={23} /></div><span className="city-label"><MapPin size={14} />{cityLabel(club.city, locale, cities.data?.cities ?? [])}</span><h2>{club.name}</h2><p>{club.description}</p><div className="club-card-bottom">{club.status === 'closed' ? <span className="status-pill cancelled">{t('clubClosed')}</span> : club.can_manage ? <span className="status-pill">{t('clubOwner')}</span> : club.membership_state === 'approved' ? <span className="status-pill approved">{t('clubMember')}</span> : club.membership_state === 'requested' ? <span className="status-pill pending">{t('requested')}</span> : null}</div></Link>
 }
 
 export function ClubFormPage({ edit = false }: { edit?: boolean }) {
@@ -249,7 +249,7 @@ function ClubDetail({ clubId, sessionLoading }: { clubId: string; sessionLoading
     {canRoster ? <section className="surface club-roster"><div className="panel-title"><span className="panel-icon"><Users size={20} /></span><h2>{t('clubMembers')}</h2>{fullClub(club) && <span className="count-pill">{club.member_count}</span>}</div>{members.isPending ? <Loading /> : members.isError ? <ErrorNotice error={members.error} retry={() => void members.refetch()} /> : <>
       {canManage && <div className="request-list"><h3>{t('clubJoinRequests')}<span>{requestedMembers.length}</span></h3>{requestedMembers.length ? requestedMembers.map((member) => <div className="participant request-participant" key={member.user_id}><span className="avatar">{initials(member.display_name)}</span><div className="participant-name"><strong>{member.display_name}</strong><span className="participant-role">{t('requested')}</span></div><div className="decision-buttons"><button className="icon-button approve-button" aria-label={`${t('approve')} ${member.display_name}`} onClick={() => void decide(member, 'approve')} disabled={!!working || !online}><Check size={18} /></button><button className="icon-button" aria-label={`${t('reject')} ${member.display_name}`} onClick={() => void decide(member, 'reject')} disabled={!!working || !online}><X size={18} /></button></div></div>) : <p className="small-empty">{t('noClubRequests')}</p>}</div>}
       <div className="club-members-list">{approvedMembers.length ? approvedMembers.map((member) => <div className="participant participant-with-actions" key={member.user_id}><Avatar userId={member.user_id} name={member.display_name} scope={{ kind: 'club', id: club.id }} className={member.role === 'owner' ? 'avatar-orange' : ''} /><div className="participant-name"><strong>{member.display_name}{member.user_id === user?.id && <span className="self-label"> · {t('you')}</span>}</strong><CommunityBadge userId={member.user_id} /><span className="participant-role">{t(member.role === 'owner' ? 'clubOwner' : 'clubMember')}</span></div>{user && member.user_id !== user.id && <ClubMemberActions member={member} clubId={club.id} actorId={user.id} canRemove={canManage && member.role !== 'owner'} disabled={!!working || !online} remove={() => void decide(member, 'remove')} />}</div>) : <p className="small-empty">{t('noClubMembers')}</p>}</div>
-    </>}</section> : <section className="surface club-access-card"><span className="access-icon">{state === 'requested' ? <Clock3 size={26} /> : <LockKeyhole size={26} />}</span><div><h2>{t(state === 'requested' ? 'clubPendingTitle' : state === 'rejected' ? 'clubRejected' : state === 'removed' ? 'clubRemoved' : 'clubMembership')}</h2><p>{t(state === 'requested' ? 'clubPendingText' : 'clubPreviewPrivacy')}</p></div>{club.status === 'active' && state !== 'requested' && state !== 'approved' && !query.isError && !blocked && <button className="button button-primary" disabled={!!working || !online} onClick={() => void membership()}>{t(user ? 'joinClub' : 'signInJoinClub')}<ArrowRight size={17} /></button>}</section>}
+    </>}</section> : <section className="surface club-access-card"><span className="access-icon">{state === 'requested' ? <Clock3 size={26} /> : <LockKeyhole size={26} />}</span><div><h2>{t(state === 'requested' ? 'clubPendingTitle' : state === 'rejected' ? 'clubRejected' : state === 'removed' ? 'clubRemoved' : 'clubMembership')}</h2><p>{t(state === 'requested' ? 'clubPendingText' : 'clubPreviewPrivacy')}</p>{club.status === 'active' && state !== 'requested' && <p className="field-hint">{t('clubApprovalNote')}</p>}</div>{club.status === 'active' && state !== 'requested' && state !== 'approved' && !query.isError && !blocked && <button className="button button-primary" disabled={!!working || !online} onClick={() => void membership()}>{t(user ? 'joinClub' : 'signInJoinClub')}<ArrowRight size={17} /></button>}</section>}
     {canManage && fullClub(club) && <ClubOwnerTools key={`${club.id}-${club.version}`} club={club} members={approvedMembers} close={closeClub} busy={!!working} refresh={refresh} />}
     <ClubRides club={club} canManage={canManage} />
     {canLeave && <div className="ride-lower-actions"><button className="text-button" onClick={() => void membership(true)} disabled={!!working || !online}><DoorOpen size={16} />{t('leaveClub')}</button></div>}
