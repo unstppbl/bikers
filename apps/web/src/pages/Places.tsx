@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigationType, useSearchParams } from 'react-router-dom'
 import { ArrowLeftIcon, ListBulletsIcon, MapTrifoldIcon, PlusIcon, MagnifyingGlassIcon, SlidersHorizontalIcon } from '@phosphor-icons/react'
 import { request } from '../api'
 import { useI18n } from '../i18n'
@@ -29,7 +29,7 @@ export function PlacesPage() {
   const resultsRef = useRef<HTMLElement>(null)
   const previousSelection = useRef('')
   const focusedSelection = useRef('')
-  const location = useLocation()
+  const location = useLocation(), navigationType = useNavigationType()
   const scope = JSON.stringify([f.q, f.city, f.category, f.bounds])
   const stored = (location.state as { placesPaging?: { scope: string; cursors: string[] } } | null)?.placesPaging
   const cursors = stored?.scope === scope && stored.cursors.at(-1) === f.after ? stored.cursors : f.after ? ['', f.after] : ['']
@@ -53,7 +53,7 @@ export function PlacesPage() {
     previousSelection.current = selectedId
   }, [selectedId, hasSelected, view])
   function clearSelection() { const next = new URLSearchParams(params); next.delete('place'); setParams(next, { replace: true, state: location.state }) }
-  function change(next: URLSearchParams, replace = false) { next.delete('after'); next.delete('place'); setParams(next, { replace }) }
+  function change(next: URLSearchParams, replace = false, autoSearch = false) { next.delete('after'); next.delete('place'); setParams(next, { replace, state: autoSearch ? { placesAutoSearch: true } : null }) }
   function select(id: string) { const next = new URLSearchParams(params); next.set('place', id); setParams(next, { replace: true, state: location.state }) }
   function goToCursor(nextCursors: string[]) {
     const next = new URLSearchParams(params), cursor = nextCursors.at(-1) ?? ''
@@ -75,7 +75,7 @@ export function PlacesPage() {
       </div>
       <div className="place-actions">{user && !sessionError && <Link className="text-button places-my-suggestions" to="/places/submissions">{t('placesMy')}</Link>}<Link className="button button-outline" to={user && !sessionError ? '/places/new' : '/login?next=%2Fplaces%2Fnew'}><PlusIcon size={16} />{t('placesSuggest')}</Link></div>
     </div>
-    <PlaceFilters params={params} apply={change} suggestions={!!user && !sessionError} />
+    <PlaceFilters params={params} apply={change} autoSearchNavigation={navigationType !== 'POP' && (location.state as { placesAutoSearch?: boolean } | null)?.placesAutoSearch === true} suggestions={!!user && !sessionError} />
     <div className="places-workspace-bar">
       <p className="places-result-count" role="status">{query.data && t('placesCount', { count: query.data.places.length })}</p>
       {f.bounds && <div className="places-area-note"><span>{t('placesArea')}</span><button className="text-button" onClick={() => { const next = new URLSearchParams(params); ['west', 'south', 'east', 'north'].forEach((key) => next.delete(key)); change(next) }}>{t('placesClearArea')}</button></div>}
@@ -98,16 +98,24 @@ export function PlacesPage() {
   </div>
 }
 
-function PlaceFilters({ params, apply, suggestions }: { params: URLSearchParams; apply: (params: URLSearchParams, replace?: boolean) => void; suggestions: boolean }) {
+function PlaceFilters({ params, apply, autoSearchNavigation, suggestions }: { params: URLSearchParams; apply: (params: URLSearchParams, replace?: boolean, autoSearch?: boolean) => void; autoSearchNavigation: boolean; suggestions: boolean }) {
   const { t } = useI18n(), f = readPlaceFilters(params)
   const [q, setQ] = useState(f.q), [city, setCity] = useState(f.city), [category, setCategory] = useState(f.category), [invalid, setInvalid] = useState(false)
   // Phones (the tab bar layout) open on the map; wider screens have room for the filters.
   const [expanded, setExpanded] = useState(() => !window.matchMedia?.('(max-width: 900px)').matches)
   // Drafts follow the URL (apply, clear, history) without remounting the form, so focus and the panel stay put.
   const filtersKey = JSON.stringify([f.q, f.city, f.category]), [shownKey, setShownKey] = useState(filtersKey)
-  if (shownKey !== filtersKey) { setShownKey(filtersKey); if (q.trim() !== f.q) setQ(f.q); setCity(f.city); setCategory(f.category); setInvalid(false) }
+  if (shownKey !== filtersKey) {
+    setShownKey(filtersKey)
+    if (!autoSearchNavigation) {
+      if (q.trim() !== f.q) setQ(f.q)
+      setCity(f.city)
+      setCategory(f.category)
+      setInvalid(false)
+    }
+  }
   // Typing in the search filters the places after a pause, like every other list; city and category apply with the form.
-  useAutoApply({ q }, { q: f.q }, (values, replace) => { const next = new URLSearchParams(params); if (values.q) next.set('q', values.q); else next.delete('q'); apply(next, replace) }, byteLength(q) <= 160)
+  useAutoApply({ q }, { q: f.q }, (values, replace) => { const next = new URLSearchParams(params); if (values.q) next.set('q', values.q); else next.delete('q'); apply(next, replace, true) }, byteLength(q) <= 160)
   const panelId = useId()
   const activeCount = Number(!!f.city) + Number(!!f.category)
   function submit(event: FormEvent) { event.preventDefault(); if (byteLength(q) > 160 || byteLength(city) > 160) { setInvalid(true); setExpanded(true); return }; const next = new URLSearchParams(params); if (city.trim() !== f.city) ['west', 'south', 'east', 'north'].forEach((key) => next.delete(key)); for (const [key, value] of Object.entries({ q: q.trim(), city: city.trim(), category })) { if (value) next.set(key, value); else next.delete(key) }; apply(next) }
