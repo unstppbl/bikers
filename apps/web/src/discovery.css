@@ -416,8 +416,27 @@
   text-align: right;
 }
 
-.ride-card-cover + .city-art {
-  display: none;
+/* A ride without a cover or city photo gets a short band: the date plate and status, no placeholder art.
+   A picture that fails to load leaves the DOM, so the band also covers that case. */
+.ride-card-media:not(:has(.ride-card-cover)) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: auto;
+  min-height: 0;
+  padding: 14px 16px 0;
+  background: none;
+}
+
+.ride-card-media:not(:has(.ride-card-cover)) .date-plate,
+.ride-card-media:not(:has(.ride-card-cover)) .ride-card-status {
+  position: static;
+}
+
+.ride-card-media:not(:has(.ride-card-cover)) .ride-card-status {
+  max-width: none;
 }
 
 /* Compact telemetry date badge */
@@ -572,7 +591,13 @@
     flex-direction: row;
   }
 
-  .ride-list-featured > .ride-card:first-child .ride-card-media {
+  /* Only a ride with a picture is worth two columns; without one it is an ordinary card. */
+  .ride-list-featured > .ride-card:first-child:not(:has(.ride-card-cover)) {
+    grid-column: auto;
+    flex-direction: column;
+  }
+
+  .ride-list-featured > .ride-card:first-child .ride-card-media:has(.ride-card-cover) {
     width: 48%;
     height: auto;
     min-height: 240px;
@@ -789,7 +814,7 @@
     gap: 14px;
   }
 
-  .ride-card-media {
+  .ride-card-media:has(.ride-card-cover) {
     height: 152px;
   }
 }

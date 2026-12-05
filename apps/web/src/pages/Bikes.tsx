@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowUpRightIcon as ArrowUpRight, WrenchIcon as Wrench } from '@phosphor-icons/react'
@@ -8,7 +7,7 @@ import { BikeCover } from '../components/BikePhotos'
 import { useI18n } from '../i18n'
 import { useSession } from '../session'
 import type { PublicBike } from '../types'
-import { EmptyState, ErrorNotice, Field, Loading, Pagination } from '../ui'
+import { EmptyState, ErrorNotice, Field, Loading, Pagination, useFilterDraft } from '../ui'
 
 interface BikePage { bikes: PublicBike[]; next_cursor: string }
 interface BikePaging { scope: string; cursors: string[] }
@@ -66,7 +65,7 @@ function BikeList() {
     return <Navigate to={{ pathname: location.pathname, search: next.toString() }} replace />
   }
   return <section aria-label={t('bikeCatalogue')}>
-    <BikeSearch key={q} query={q} />
+    <BikeSearch query={q} />
     <div className="section-header"><h2>{t('publishedBikes')}</h2>{query.data && <span className="count-pill">{t('bikesOnPage', { count: query.data.bikes.length })}</span>}</div>
     {query.isPending ? <Loading /> : query.isError ? <><ErrorNotice error={query.error} retry={() => void query.refetch()} />{cursor && <button type="button" className="text-button" onClick={() => goToCursor([''])}>{t('firstBikePage')}</button>}</> : !query.data.bikes.length ? <EmptyState title={t(q || cursor ? 'noResults' : 'bikeCatalogueEmptyTitle')} text={t(q || cursor ? 'bikeCatalogueFilteredEmpty' : 'bikeCatalogueEmptyText')} action={<Link className="button button-outline" to={q || cursor ? '/bikes' : '/garage'}>{t(q || cursor ? 'clearFilters' : 'garage')}<ArrowUpRight size={17} /></Link>} /> : <div className="bike-grid">{query.data.bikes.map((bike) => <PublicBikeCard key={bike.id} bike={bike} />)}</div>}
     {!query.isError && <Pagination page={page} hasNext={!!query.data?.next_cursor} busy={query.isFetching} previous={() => goToCursor(cursors.slice(0, -1))} next={() => { if (query.data?.next_cursor) goToCursor([...cursors, query.data.next_cursor]) }} />}
@@ -76,18 +75,18 @@ function BikeList() {
 function BikeSearch({ query }: { query: string }) {
   const { t } = useI18n()
   const [params, setParams] = useSearchParams()
-  const [draft, setDraft] = useState(query)
-  function apply(value: string) {
+  function apply(value: string, replace = false) {
     const next = new URLSearchParams(params)
     next.delete('cursor')
     if (value.trim()) next.set('q', value.trim())
     else next.delete('q')
-    setParams(next)
+    setParams(next, { replace })
   }
-  function submit(event: FormEvent) { event.preventDefault(); apply(draft) }
+  const [draft, setDraft] = useFilterDraft({ q: query }, (values, replace) => apply(values.q, replace))
+  function submit(event: FormEvent) { event.preventDefault(); apply(draft.q) }
   return <form className="ride-filters bike-catalogue-filters" aria-label={t('bikeFilters')} onSubmit={submit}>
-    <div className="ride-filter-fields"><Field label={t('bikeSearch')} type="search" value={draft} onChange={(event) => setDraft(event.target.value)} maxLength={200} placeholder={t('bikeSearch')} /></div>
-    <div className="ride-filter-actions"><button className="button button-dark" type="submit">{t('applyFilters')}</button><button className="text-button" type="button" onClick={() => { setDraft(''); apply('') }}>{t('clearFilters')}</button></div>
+    <div className="ride-filter-fields"><Field label={t('bikeSearch')} type="search" value={draft.q} onChange={(event) => setDraft({ q: event.target.value })} maxLength={200} placeholder={t('bikeSearch')} /></div>
+    {query && <div className="ride-filter-actions"><button className="text-button" type="button" onClick={() => { setDraft({ q: '' }); apply('') }}>{t('clearFilters')}</button></div>}
   </form>
 }
 

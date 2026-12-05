@@ -15,7 +15,7 @@ import { byteLength, conditionKinds, routeSummary, routeSurfaces, trackDistance 
 import type { CollectionsPageData, CommunityRoute, CommunityRouteSummary, ConditionsPageData, RecordedTrack, RouteCollection, RouteCondition, RouteConditionSummary, RoutesPageData, RouteSurface, TracksPageData, TrackSegments } from '../routes'
 import { useSession, useSessionGuard } from '../session'
 import type { MapConfig, MapPlan, MapPoint } from '../types'
-import { EmptyState, ErrorNotice, Field, formatRideDateTime, Loading, Pagination, ShareLink, TextArea, useConfirmation, useOnline } from '../ui'
+import { EmptyState, ErrorNotice, Field, formatRideDateTime, Loading, Pagination, ShareLink, TextArea, useConfirmation, useFilterDraft, useOnline } from '../ui'
 import './routes.css'
 
 const MapCanvas = lazy(() => import('../components/maps/MapCanvas'))
@@ -125,7 +125,7 @@ function RouteList({ tab }: { tab: string }) {
   }
   if (wrongActor) { const result = new URLSearchParams(params); result.delete('after'); return <Navigate to={`/routes?${result}`} replace /> }
   return <section aria-label={t(tab === 'mine' ? 'routesMine' : 'routesPublic')}>
-    <RouteSearch key={JSON.stringify(routeFilters(params))} />
+    <RouteSearch />
     {params.has('collection') && <p className="field-hint">{t('routesCollectionPrivate')}</p>}
     <PageState pending={query.isPending} error={query.error} retry={() => void query.refetch()}>
       {!query.data?.routes.length ? <EmptyState title={t('routesEmpty')} text={t('routesEmptyText')} action={<Link className="button button-outline" to="/routes/new">{t('routesNew')}</Link>} /> : <div className="route-grid">{query.data.routes.map((route) => <RouteCard key={route.id} route={route} showReport={tab === 'public' && !params.has('collection')} collection={params.get('collection') ?? undefined} />)}</div>}
@@ -136,26 +136,27 @@ function RouteList({ tab }: { tab: string }) {
 }
 function RouteSearch() {
   const { t } = useI18n(), [params, setParams] = useSearchParams()
-  const [filters, setFilters] = useState(() => routeFilters(params))
-  function update(key: typeof filterKeys[number], value: string) { setFilters((current) => ({ ...current, [key]: value })) }
-  function apply(event: FormEvent) {
-    event.preventDefault()
+  const applied = routeFilters(params)
+  function apply(values: typeof applied, replace = false) {
     const next = new URLSearchParams(params)
     next.delete('after')
     for (const key of filterKeys) {
-      const value = filters[key].trim()
+      const value = values[key].trim()
       if (value) next.set(key, value)
       else next.delete(key)
     }
-    setParams(next)
+    setParams(next, { replace })
   }
+  const [filters, setFilters] = useFilterDraft(applied, apply)
+  function update(key: typeof filterKeys[number], value: string) { setFilters((current) => ({ ...current, [key]: value })) }
+  function submit(event: FormEvent) { event.preventDefault(); apply(filters) }
   function clear() {
     const next = new URLSearchParams(params)
     for (const key of [...filterKeys, 'after']) next.delete(key)
     setFilters(routeFilters(next))
     setParams(next)
   }
-  return <form className="routes-filters" onSubmit={apply}>
+  return <form className="routes-filters" onSubmit={submit}>
     <Field type="search" label={t('routesSearch')} value={filters.q} onChange={(e) => update('q', e.target.value)} maxLength={160} />
     <CitySelector value={filters.city} onChange={(value) => update('city', value)} label={t('routesCity')} hint="" />
     <Field label={t('routesRidingTime')}><select value={filters.max_duration_seconds} onChange={(e) => update('max_duration_seconds', e.target.value)}>
@@ -166,7 +167,7 @@ function RouteSearch() {
       <option value="">{t('routesAnySurface')}</option>
       {routeSurfaces.map((surface) => <option key={surface} value={surface}>{t(surfaceLabel[surface])}</option>)}
     </select></Field>
-    <div className="route-actions routes-filter-actions"><button className="button button-outline" type="submit" aria-label={t('applyFilters')}>{t('routesApply')}</button><button className="text-button" type="button" onClick={clear} aria-label={t('clearFilters')}>{t('routesClear')}</button></div>
+    {filterKeys.some((key) => applied[key]) && <div className="route-actions routes-filter-actions"><button className="text-button" type="button" onClick={clear} aria-label={t('clearFilters')}>{t('routesClear')}</button></div>}
   </form>
 }
 

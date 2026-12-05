@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
@@ -66,14 +66,12 @@ describe('ride discovery filters and personal views', () => {
     expect(dateFilters).toHaveAttribute('open')
     fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2027-01-31' } })
     fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2027-01-01' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
-    expect(fetch.mock.calls.filter(([url]) => isRideList(url))).toHaveLength(initialReads)
-    // Programmatic submission also enforces the range when native validation is bypassed.
-    fireEvent.submit(screen.getByRole('form', { name: 'Ride filters' }))
+    // The reversed range is reported at once and never applied, after a pause or on submit.
     expect(await screen.findByRole('alert')).toHaveTextContent('The end date must be on or after the start date.')
+    await new Promise((resolve) => setTimeout(resolve, 600))
+    fireEvent.submit(screen.getByRole('form', { name: 'Ride filters' }))
     expect(fetch.mock.calls.filter(([url]) => isRideList(url))).toHaveLength(initialReads)
     fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2027-02-01' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => isRideList(url) && parsed(url).searchParams.get('from') === '2027-01-31' && parsed(url).searchParams.get('to') === '2027-02-01')).toBe(true))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
@@ -110,7 +108,8 @@ describe('ride discovery filters and personal views', () => {
     fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Astana' } })
     fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2027-01-01' } })
     fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2027-01-31' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
+    // The list follows the fields after a short pause, with no Apply button.
+    expect(screen.queryByRole('button', { name: 'Apply filters' })).not.toBeInTheDocument()
     await waitFor(() => expect(fetch.mock.calls.some(([url]) => isRideList(url) && parsed(url).searchParams.get('city') === 'Astana')).toBe(true))
     const latest = parsed(fetch.mock.calls.filter(([url]) => isRideList(url)).at(-1)![0]).searchParams
     expect(Object.fromEntries(latest)).toMatchObject({ q: 'city loop', city: 'Astana', from: '2027-01-01', to: '2027-01-31' })
@@ -141,7 +140,7 @@ describe('ride discovery filters and personal views', () => {
     expect(screen.getByRole('form').querySelector('details > summary')).toHaveAccessibleName(label)
   })
 
-  it('keeps keyboard focus on Apply, follows history, and moves focus to the search field after Clear', async () => {
+  it('filters as the rider types without moving focus, follows history, and moves focus to the search field after Clear', async () => {
     const fetch = vi.fn(async (url: string) => {
       if (url.endsWith('/session')) return response({ user: rider, csrf_token: 'csrf-a' })
       if (isRideList(url)) return response({ rides: [summary('discovery', 'A discovery ride')], next_cursor: '' })
@@ -153,30 +152,31 @@ describe('ride discovery filters and personal views', () => {
     await screen.findByText('A discovery ride')
     const actor = userEvent.setup()
     const search = screen.getByLabelText('Search rides by title or notes')
-    await actor.type(search, 'loop')
-    const apply = screen.getByRole('button', { name: 'Apply filters' })
-    await actor.click(apply)
+    // A trailing space typed before a pause stays in the field while the trimmed value applies.
+    await actor.type(search, 'loop ')
     await waitFor(() => expect(parsed(screen.getByTestId('location').textContent!).searchParams.get('q')).toBe('loop'))
-    expect(screen.getByRole('button', { name: 'Apply filters' })).toBe(apply)
-    expect(apply).toHaveFocus()
-    expect(search).toHaveValue('loop')
-
-    await actor.click(screen.getByRole('button', { name: 'Go back' }))
-    await waitFor(() => expect(search).toHaveValue(''))
-    expect(parsed(screen.getByTestId('location').textContent!).searchParams.has('q')).toBe(false)
-
-    await actor.type(search, 'chrome')
-    await actor.keyboard('{Enter}')
-    await waitFor(() => expect(parsed(screen.getByTestId('location').textContent!).searchParams.get('q')).toBe('chrome'))
     expect(search).toHaveFocus()
+    expect(search).toHaveValue('loop ')
+    await actor.type(search, 'trail')
+    await waitFor(() => expect(parsed(screen.getByTestId('location').textContent!).searchParams.get('q')).toBe('loop trail'))
+    expect(search).toHaveValue('loop trail')
+
     await actor.click(screen.getByRole('button', { name: 'Clear filters' }))
     await waitFor(() => expect(parsed(screen.getByTestId('location').textContent!).searchParams.has('q')).toBe(false))
     expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument()
     expect(search).toHaveFocus()
     expect(search).toHaveValue('')
+    // A typed search is one history entry however often it applied, so Back from Clear returns to it.
+    await actor.click(screen.getByRole('button', { name: 'Go back' }))
+    await waitFor(() => expect(search).toHaveValue('loop trail'))
+
+    await actor.clear(search)
+    await actor.type(search, 'chrome{Enter}')
+    await waitFor(() => expect(parsed(screen.getByTestId('location').textContent!).searchParams.get('q')).toBe('chrome'))
+    expect(search).toHaveFocus()
   })
 
-  it('shows cover photos on cards, decorative and lazy except on the featured card, then the city photo, then the city art', async () => {
+  it('shows cover photos on cards, decorative and lazy except on the featured card, then the city photo, then no picture', async () => {
     const id = (n: number) => `20000000-0000-4000-8000-00000000000${n}`
     const cover = (ride: string, n: number) => ({ id: `75000000-0000-4000-8000-00000000000${n}`, url: `/api/v1/rides/${ride}/cover/75000000-0000-4000-8000-00000000000${n}/content`, width: 1600, height: 900, created_at: '2026-11-19T09:00:00Z' })
     const rides: Ride[] = [
@@ -216,7 +216,9 @@ describe('ride discovery filters and personal views', () => {
       expect(image).toHaveAttribute('referrerpolicy', 'no-referrer')
     }
     expect((await card('Custom city')).querySelector('img')).toBeNull()
-    expect((await card('Custom city')).querySelector('.city-art')).toHaveTextContent('Kok-Zhailau camp')
+    // Without a picture the card shows a short band with the date plate, and names the city once.
+    expect((await card('Custom city')).querySelector('.city-art')).toBeNull()
+    expect(within(await card('Custom city')).getAllByText('Kok-Zhailau camp')).toHaveLength(1)
     expect(screen.queryAllByRole('img')).toHaveLength(0)
     // A cover that fails moves on to the city photo, and a city photo that fails leaves the city art.
     fireEvent.error(second!)
@@ -225,7 +227,7 @@ describe('ride discovery filters and personal views', () => {
     expect(fallback).toHaveAttribute('alt', '')
     fireEvent.error(fallback!)
     expect((await card('Second with cover')).querySelector('img')).toBeNull()
-    expect((await card('Second with cover')).querySelector('.city-art')).toHaveTextContent('Almaty')
+    expect((await card('Second with cover')).querySelector('.city-art')).toBeNull()
   })
 
   it('says “You’re going” only for approved rides that lie ahead', async () => {

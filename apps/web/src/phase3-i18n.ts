@@ -1,5 +1,5 @@
 export const phase3En = {
-  modelReferenceLabel: 'Model reference · {years}', modelReferenceAuthor: 'Photo by {author}', modelReferenceSource: 'Source',
+  modelReferenceLabel: 'Model reference · {years}', modelReferenceAuthor: 'Photo by {author}', modelReferenceCardCredit: 'Reference photo: {author}', modelReferenceSource: 'Source',
   modelReferenceAlt: 'Reference image of {make} {model}, {years}', modelReferenceUnavailable: 'No verified reference image is available for this model and year.',
   kilometres: 'km', allClubs: 'All clubs', myClubs: 'My clubs', rideLinkOrId: 'Ride link or ID', invalidRideLink: 'Enter a ride ID or a ride link from this BIKERS.KZ instance.',
   garage: 'My garage', garageEyebrow: 'Your motorcycles', garageTitle: 'My garage',
@@ -58,7 +58,7 @@ export const phase3En = {
 } as const
 
 export const phase3Ru: Record<keyof typeof phase3En, string> = {
-  modelReferenceLabel: 'Изображение модели · {years}', modelReferenceAuthor: 'Автор фото: {author}', modelReferenceSource: 'Источник',
+  modelReferenceLabel: 'Изображение модели · {years}', modelReferenceAuthor: 'Автор фото: {author}', modelReferenceCardCredit: 'Фото модели: {author}', modelReferenceSource: 'Источник',
   modelReferenceAlt: 'Изображение модели {make} {model}, {years}', modelReferenceUnavailable: 'Для этой модели и года нет проверенного справочного изображения.',
   kilometres: 'км', allClubs: 'Все клубы', myClubs: 'Мои клубы', rideLinkOrId: 'Ссылка или ID поездки', invalidRideLink: 'Введите ID поездки или ссылку на поездку из этого BIKERS.KZ.',
   garage: 'Мой гараж', garageEyebrow: 'Ваши мотоциклы', garageTitle: 'Мой гараж',
@@ -117,7 +117,7 @@ export const phase3Ru: Record<keyof typeof phase3En, string> = {
 }
 
 export const phase3Kk: Record<keyof typeof phase3En, string> = {
-  modelReferenceLabel: 'Модельдің анықтамалық суреті · {years}', modelReferenceAuthor: 'Фото авторы: {author}', modelReferenceSource: 'Дереккөз',
+  modelReferenceLabel: 'Модельдің анықтамалық суреті · {years}', modelReferenceAuthor: 'Фото авторы: {author}', modelReferenceCardCredit: 'Модель суреті: {author}', modelReferenceSource: 'Дереккөз',
   modelReferenceAlt: '{make} {model} моделінің анықтамалық суреті, {years}', modelReferenceUnavailable: 'Бұл модель мен жыл үшін тексерілген анықтамалық сурет жоқ.',
   kilometres: 'км', allClubs: 'Барлық клубтар', myClubs: 'Менің клубтарым', rideLinkOrId: 'Сапар сілтемесі немесе ID', invalidRideLink: 'Сапар ID-ін немесе осы BIKERS.KZ ішіндегі сапар сілтемесін енгізіңіз.',
   garage: 'Менің гаражым', garageEyebrow: 'Сіздің мотоциклдеріңіз', garageTitle: 'Менің гаражым',

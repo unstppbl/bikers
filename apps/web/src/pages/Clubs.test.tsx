@@ -51,7 +51,6 @@ describe('club discovery and My clubs', () => {
     expect(Object.fromEntries(parsed(fetch.mock.calls.find(([url]) => isClubList(url))![0]).searchParams)).toMatchObject({ view: 'discover', city: 'Almaty', q: 'Touring', cursor: 'previous-page' })
     fireEvent.change(screen.getByLabelText('Search by club name'), { target: { value: 'City riders' } })
     fireEvent.change(screen.getByLabelText('City'), { target: { value: 'Astana' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Apply filters' }))
     await screen.findByText('Club in Astana')
     expect(Object.fromEntries(parsed(fetch.mock.calls.filter(([url]) => isClubList(url)).at(-1)![0]).searchParams)).toEqual({ view: 'discover', city: 'Astana', q: 'City riders' })
     await userEvent.click(screen.getByRole('button', { name: 'History back' }))

@@ -120,6 +120,14 @@ export function App() {
   const { topbarRef, tabBarRef } = useRevealFocus()
   const previousLocation = useRef(location)
   const { needRefresh: [needRefresh, setNeedRefresh], updateServiceWorker } = useRegisterSW()
+  // A waiting version applies on the rider's next move to another screen, so returning visitors don't
+  // keep an old app shell until they notice the banner. The reload lands on the screen they chose.
+  const updateFrom = useRef<string | null>(null)
+  useEffect(() => {
+    if (!needRefresh) { updateFrom.current = null; return }
+    if (updateFrom.current === null) { updateFrom.current = location.pathname; return }
+    if (updateFrom.current !== location.pathname) void updateServiceWorker(true)
+  }, [needRefresh, location.pathname, updateServiceWorker])
   useEffect(() => {
     const previous = previousLocation.current
     previousLocation.current = location
@@ -157,8 +165,9 @@ export function App() {
           <button type="button" className="icon-button topbar-theme" onClick={cycleMode} aria-label={t('themeToggle', { mode: themeLabel })} title={themeLabel}><ThemeIcon size={20} /></button>
           <label className="locale-select"><span className="sr-only">{t('locale')}</span><select aria-label={t('locale')} value={locale} onChange={(event) => setLocale(event.target.value as Locale)}><option value="en">EN</option><option value="ru">RU</option><option value="kk">KZ</option></select></label>
           {user && <Link to="/inbox" className="icon-button topbar-inbox" aria-label={unreadCount ? t('notificationUnreadLabel', { count: unreadCount }) : t('inbox')}><Bell size={20} /><span aria-hidden="true"><NotificationBadge count={unreadCount} /></span></Link>}
-          {user ? <Link to="/me" className="avatar-link topbar-avatar" aria-label={t('meHubLabel')} title={user.profile.display_name}><Avatar userId={user.id} name={user.profile.display_name} /></Link> : <Link className="topbar-login" to="/login">{t('signIn')}</Link>}
-          <Link className="button button-primary topbar-create" to="/rides/new" aria-label={t('newRideLabel')}><Plus size={17} weight="bold" />{t('newRideShort')}</Link>
+          {user ? <Link to="/me" className="avatar-link topbar-avatar" aria-label={t('meHubLabel')} title={user.profile.display_name}><Avatar userId={user.id} name={user.profile.display_name} /></Link> : location.pathname !== '/me' && <Link className="topbar-login" to="/login">{t('signIn')}</Link>}
+          {/* Ride pages carry their own create action, so the header offers it only elsewhere. */}
+          {section !== 'rides' && <Link className="button button-primary topbar-create" to="/rides/new" aria-label={t('newRideLabel')}><Plus size={17} weight="bold" />{t('newRideShort')}</Link>}
         </div>
       </div>
     </header>

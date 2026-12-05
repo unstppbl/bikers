@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowRightIcon, CalendarDotsIcon, CheckIcon as Check, ClockIcon, LockKeyIcon, MapPinIcon as MapPin, MagnifyingGlassIcon as Search, UsersThreeIcon, XIcon } from '@phosphor-icons/react'
+import { CalendarDotsIcon, CheckIcon as Check, ClockIcon, LockKeyIcon, MapPinIcon as MapPin, MagnifyingGlassIcon as Search, UsersThreeIcon, XIcon } from '@phosphor-icons/react'
 import { formatInTimeZone } from 'date-fns-tz'
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { publicRide, request } from '../api'
@@ -9,8 +9,8 @@ import { cityLabel } from '../cities'
 import { CitySelector, useCityOptions } from '../components/CitySelector'
 import { useI18n } from '../i18n'
 import { useSession } from '../session'
-import { CreateRideLink, EmptyState, ErrorNotice, Field, Loading, Pagination, dateParts, dateRangeLabel } from '../ui'
-import { CityArt, DatePlate, goingLabel } from '../components/RideVisual'
+import { CreateRideLink, EmptyState, ErrorNotice, Field, Loading, Pagination, dateParts, dateRangeLabel, sameFilterValues, useAutoApply } from '../ui'
+import { DatePlate, goingLabel } from '../components/RideVisual'
 import { RideImage } from '../components/RideCover'
 import type { Ride, RidePage, RideStyle, RideSurface } from '../types'
 
@@ -35,8 +35,11 @@ function upcomingWeekendRange(): [string, string] {
   return [kazakhstanDay(daysToSat), kazakhstanDay(daysToSun)]
 }
 
+// Guests have no rides of their own, so they see the feed without the switch.
 export function RidesPillarSwitch({ current }: { current: 'discover' | 'mine' }) {
   const { t } = useI18n()
+  const { user } = useSession()
+  if (!user) return null
   return <nav className="pillar-tabs" aria-label={t('rides')}>
     <Link to="/" aria-current={current === 'discover' ? 'page' : undefined}>{t('discoverTab')}</Link>
     <Link to="/my-rides" aria-current={current === 'mine' ? 'page' : undefined}>{t('myRides')}</Link>
@@ -127,39 +130,36 @@ export function RideList({ view }: { view: RideView }) {
   </section>
 }
 
-const sameFilters = (a: Filters, b: Filters) => a.q === b.q && a.city === b.city && a.from === b.from && a.to === b.to && a.style === b.style && a.surface === b.surface
-
 function RideFilters({ filters, showChips }: { filters: Filters; showChips: boolean }) {
   const { t, locale } = useI18n()
   const [params, setParams] = useSearchParams()
   const form = useRef<HTMLFormElement>(null)
   const [draft, setDraft] = useState(filters)
   const [shown, setShown] = useState(filters)
-  const [invalidRange, setInvalidRange] = useState(false)
   const [datesOpen, setDatesOpen] = useState(!!filters.from || !!filters.to)
-  if (!sameFilters(shown, filters)) {
-    setShown(filters); setDraft(filters); setInvalidRange(false); setDatesOpen(!!filters.from || !!filters.to)
+  if (!sameFilterValues(shown, filters)) {
+    setShown(filters)
+    if (!sameFilterValues(draft, filters)) { setDraft(filters); setDatesOpen(!!filters.from || !!filters.to) }
   }
-  function apply(values: Filters) {
+  function apply(values: Filters, replace = false) {
     const next = new URLSearchParams(params)
     next.delete('cursor')
     for (const [key, value] of Object.entries(values)) {
       if (value.trim()) next.set(key, value.trim())
       else next.delete(key)
     }
-    setParams(next)
+    setParams(next, { replace })
   }
+  const draftRangeValid = !draft.from || !draft.to || draft.from <= draft.to
+  useAutoApply(draft, filters, apply, draftRangeValid)
   function submit(event: FormEvent) {
     event.preventDefault()
-    const invalid = !!draft.from && !!draft.to && draft.from > draft.to
-    setInvalidRange(invalid)
-    if (invalid) setDatesOpen(true)
-    else apply(draft)
+    if (draftRangeValid) apply(draft)
+    else setDatesOpen(true)
   }
   function clear() {
     const empty: Filters = { q: '', city: '', from: '', to: '', style: '', surface: '' }
     setDraft(empty)
-    setInvalidRange(false)
     apply(empty)
     form.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus()
   }
@@ -184,9 +184,8 @@ function RideFilters({ filters, showChips }: { filters: Filters; showChips: bool
           <p className="ride-filter-note">{t('rideDatesHint')}</p>
         </div>
       </details>
-      <div className="ride-filter-actions"><button type="submit" className="button button-primary apply-filters"><span className="apply-label">{t('applyFilters')}</span><ArrowRightIcon className="apply-icon" size={18} weight="bold" /></button></div>
       {Object.values(filters).some(Boolean) && <button type="button" className="text-button clear-filters" onClick={clear}><XIcon size={15} />{t('clearFilters')}</button>}
-      {invalidRange && <ErrorNotice text={t('rideDateRangeInvalid')} />}
+      {!draftRangeValid && <ErrorNotice text={t('rideDateRangeInvalid')} />}
     </form>
     {showChips && <div className="ride-chips" role="group" aria-label={t('rideFilters')}>
       <button type="button" className="filter-chip" aria-pressed={isToday} onClick={() => apply({ ...draft, from: isToday ? '' : today, to: isToday ? '' : today })}>{t('quickToday')}</button>
@@ -214,7 +213,6 @@ export function RideCard({ ride, featured = false }: { ride: Ride; featured?: bo
   return <Link to={`/rides/${ride.id}`} className={`ride-card${ride.status === 'cancelled' ? ' is-cancelled' : ''}`}>
     <div className="ride-card-media">
       <RideImage ride={ride} className="ride-card-cover" priority={featured} />
-      <CityArt city={city} />
       <DatePlate date={ride.date} locale={locale} timeWindow={timeWindowLabel} />
       <span className="ride-card-status">
         {ride.status === 'cancelled' && <span className="status-pill cancelled">{t('cancelled')}</span>}

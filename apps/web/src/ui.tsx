@@ -8,6 +8,45 @@ import { enGB, kk, ru } from 'date-fns/locale'
 import { useI18n, errorText } from './i18n'
 import type { Locale } from './types'
 
+const filterKey = (values: object) => JSON.stringify(Object.entries(values as Record<string, string>).map(([key, value]) => [key, value.trim()]))
+
+// True when two sets of filters match, ignoring the spaces around each value.
+export const sameFilterValues = (a: object, b: object) => filterKey(a) === filterKey(b)
+
+// Lists filter as the rider types: once the draft differs from the applied filters (ignoring surrounding
+// spaces) and the rider pauses, the draft is applied. The first automatic apply adds a history entry and the
+// ones that follow it replace that entry, so Back returns to the previous search rather than to each pause.
+// Enter still applies at once through the form.
+export function useAutoApply<T extends { [K in keyof T]: string }>(draft: T, applied: T, apply: (values: T, replace: boolean) => void, enabled = true, delay = 450) {
+  const latest = useRef(apply)
+  useEffect(() => { latest.current = apply })
+  const lastAutoApplied = useRef('')
+  const draftKey = filterKey(draft)
+  const appliedKey = filterKey(applied)
+  useEffect(() => {
+    if (!enabled || draftKey === appliedKey) return
+    const timer = window.setTimeout(() => {
+      const replace = appliedKey === lastAutoApplied.current
+      lastAutoApplied.current = draftKey
+      latest.current(Object.fromEntries(JSON.parse(draftKey) as [string, string][]) as T, replace)
+    }, delay)
+    return () => window.clearTimeout(timer)
+  }, [draftKey, appliedKey, enabled, delay])
+}
+
+// The editable copy of a list's filters. It follows the applied filters when they change from elsewhere
+// (Clear, Back, a link), but not when they only catch up with what the rider is typing.
+export function useFilterDraft<T extends { [K in keyof T]: string }>(applied: T, apply: (values: T, replace: boolean) => void) {
+  const [draft, setDraft] = useState(applied)
+  const [shown, setShown] = useState(applied)
+  if (!sameFilterValues(shown, applied)) {
+    setShown(applied)
+    if (!sameFilterValues(draft, applied)) setDraft(applied)
+  }
+  useAutoApply(draft, applied, apply)
+  return [draft, setDraft] as const
+}
+
 export function Loading({ label }: { label?: string }) {
   const { t } = useI18n()
   return <div className="page-loading" role="status"><span className="loading-skeleton" aria-hidden="true"><span /><span /><span /></span><span>{label ?? t('loading')}</span></div>

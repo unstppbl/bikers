@@ -431,6 +431,8 @@ describe('compact map workspace', () => {
     expect(filters).toHaveAttribute('aria-expanded', 'true')
     const filterPanel = document.getElementById(filters.getAttribute('aria-controls')!)!
     expect(within(filterPanel).getByRole('link', { name: 'My suggestions' })).toHaveAttribute('href', '/places/submissions')
-    expect(screen.getByRole('link', { name: 'Suggest a place' })).toBeInTheDocument()
+    // Phones hide the heading's Suggest a place and offer it under Filters instead.
+    expect(within(filterPanel).getByRole('link', { name: 'Suggest a place' })).toHaveAttribute('href', '/places/new')
+    expect(screen.getAllByRole('link', { name: 'Suggest a place' })).toHaveLength(2)
   })
 })
